@@ -1,0 +1,19 @@
+#!/usr/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+commit=35af2e2e5db1c86e2d6b2a06b36046b5e0ddfcad
+mkdir -p .build/{SOURCES,BUILD,BUILDROOT,RPMS,SRPMS} dist
+base="$PWD/.build"
+if [[ ! -d "$base/source/.git" ]]; then
+    git init -q "$base/source"
+fi
+if ! git -C "$base/source" cat-file -e "$commit^{commit}" 2>/dev/null; then
+    git -C "$base/source" fetch --no-tags --depth=1 https://github.com/vasilews/libfprint.git "$commit"
+fi
+test "$(git -C "$base/source" rev-parse "$commit^{tree}")" = 3f8955bb8583c92780b15e7bb219f211e47f20c5
+git -C "$base/source" archive --prefix=libfprint-35af2e2/ "$commit" | gzip -n > "$base/SOURCES/libfprint-35af2e2.tar.gz"
+cp packaging/{probe.py,50-fedora-scanner.conf} "$base/SOURCES/"
+rpmbuild -ba --define "_topdir $base" --define "_smp_build_ncpus 4" packaging/fedora-scanner.spec
+cp "$base"/RPMS/x86_64/fedora-scanner-[0-9]*.rpm "$base"/SRPMS/fedora-scanner-*.src.rpm dist/
+bash tests/package.sh
+(cd dist && sha256sum ./*.rpm > SHA256SUMS)

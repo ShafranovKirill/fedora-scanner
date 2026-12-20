@@ -1,0 +1,74 @@
+#!/usr/bin/bash
+# Run as the desktop user. Only system operations go through sudo.
+set -euo pipefail
+export PATH=/usr/bin:/usr/sbin
+name=50-fedora-scanner.conf
+src=/usr/share/fedora-scanner/$name
+temp=/run/systemd/system/fprintd.service.d/$name
+perm=/etc/systemd/system/fprintd.service.d/$name
+lib=/usr/lib64/fedora-scanner/libfprint-2.so.2
+
+verify_file() {
+    if [[ -e "$1" || -L "$1" ]]; then
+        if [[ -L "$1" ]] || ! cmp -s "$1" "$src"; then
+            echo "Refusing to overwrite or remove unexpected file $1" >&2
+            exit 1
+        fi
+    fi
+}
+
+restart() {
+    sudo systemctl daemon-reload && sudo systemctl restart fprintd
+}
+
+check_service() {
+    local pid
+    pid=$(systemctl show -p MainPID --value fprintd) || return 1
+    [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+    sudo grep -Fq "$lib" "/proc/$pid/maps" || return 1
+    busctl --system call net.reactivated.Fprint /net/reactivated/Fprint/Manager \
+        net.reactivated.Fprint.Manager GetDevices | grep -Eq '^ao [1-9]'
+}
+
+case ${1:-} in
+    try|enable)
+        [[ $EUID -ne 0 ]] || { echo 'Run as your desktop user, without sudo.' >&2; exit 1; }
+        rpm -V fedora-scanner
+        verify_file "$perm"
+        verify_file "$temp"
+        [[ ! -e "$perm" ]] || { echo 'Already enabled. Use disable first.' >&2; exit 1; }
+        if [[ $1 == enable ]]; then
+            [[ -f "$temp" ]] || { echo 'Run try and verify a fingerprint first.' >&2; exit 1; }
+            target=$perm
+        else
+            target=$temp
+        fi
+        sudo -v
+        sudo fedora-scanner-probe
+        sudo install -DZ -m 0644 "$src" "$target"
+        if ! restart || ! check_service; then
+            echo 'Driver check failed. Removing the test settings.' >&2
+            sudo rm -f -- "$target" "$temp"
+            restart
+            exit 1
+        fi
+        if [[ $1 == enable ]]; then
+            sudo rm -f -- "$temp"
+            sudo systemctl daemon-reload
+            echo 'Enabled across reboots.'
+        else
+            echo 'Scanner available to fprintd until reboot. No fingerprint enrolled by this command.'
+        fi
+        ;;
+    disable)
+        verify_file "$perm"
+        verify_file "$temp"
+        sudo rm -f -- "$perm" "$temp"
+        restart
+        echo 'Fedora service configuration restored.'
+        ;;
+    *)
+        echo 'Usage: scripts/driver {try|enable|disable}' >&2
+        exit 2
+        ;;
+esac

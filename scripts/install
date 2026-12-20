@@ -1,0 +1,13 @@
+#!/usr/bin/bash
+# Install the locally built RPM only. Keep the system login configuration intact.
+set -euo pipefail
+export PATH=/usr/bin:/usr/sbin
+cd "$(dirname "$0")/../dist"
+[[ $(rpm --eval '%{fedora}') = 45 && $(uname -m) = x86_64 ]] || {
+    echo 'Only Fedora 45 x86_64 has been tested.' >&2; exit 1;
+}
+pkg=fedora-scanner-0.1.0-1.fc45.x86_64.rpm
+awk -v path="./$pkg" '$2 == path && NF == 2 {print $1, " " path}' SHA256SUMS | sha256sum --check -
+sudo dnf --repo=fedora,updates --setopt=install_weak_deps=False install "./$pkg"
+rpm -V fedora-scanner
+fedora-scanner-probe

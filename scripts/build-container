@@ -1,0 +1,21 @@
+#!/usr/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p dist
+engine=${ENGINE:-podman}
+image=registry.fedoraproject.org/fedora:45
+id=$("$engine" create --workdir /opt "$image" bash -ec '
+    dnf -y --setopt=install_weak_deps=False install pixman-devel libgudev-devel systemd-devel rpm-build redhat-rpm-config gcc gcc-c++ meson ninja-build glib2-devel libgusb-devel openssl-devel opencv-devel python3 pkgconf-pkg-config binutils fprintd git-core diffutils tar gzip findutils make
+    bash scripts/build
+    dnf -y --setopt=install_weak_deps=False install dist/*.x86_64.rpm
+    rpm -V fedora-scanner
+    LD_LIBRARY_PATH=/usr/lib64/fedora-scanner fedora-scanner-probe --self-test
+    LD_LIBRARY_PATH=/usr/lib64/fedora-scanner ldd /usr/libexec/fprintd | grep /usr/lib64/fedora-scanner/
+    ldd /usr/libexec/fprintd | grep -v /fedora-scanner/ | grep libfprint-2
+')
+trap '"$engine" rm -f "$id" >/dev/null' EXIT
+tar -cf - packaging scripts tests | "$engine" cp - "$id:/opt/"
+"$engine" start -a "$id"
+[[ $("$engine" inspect -f '{{.State.ExitCode}}' "$id") = 0 ]]
+"$engine" cp "$id:/opt/dist/." dist/
+(cd dist && sha256sum -c SHA256SUMS)
