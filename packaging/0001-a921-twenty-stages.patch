@@ -1,0 +1,5 @@
+--- a/libfprint/drivers/fpc_a921.c
++++ b/libfprint/drivers/fpc_a921.c
+@@ -93 +93 @@
+-#define ENROLL_STAGES            10
++#define ENROLL_STAGES            20

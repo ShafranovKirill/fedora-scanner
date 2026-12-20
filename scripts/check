@@ -1,0 +1,30 @@
+#!/usr/bin/bash
+# Score two short manual runs. No writing or uploading of fingerprint data.
+set -euo pipefail
+export PATH=/usr/bin:/usr/sbin LC_ALL=C
+finger=${1:-right-index-finger}
+verify() {
+    local expected=$1 attempts=$2 matches=0 line rc i
+    for ((i=1; i<=attempts; i++)); do
+        printf '%s (%d/%d)\n' "$expected" "$i" "$attempts"
+        rc=0
+        line=$(timeout 45s fprintd-verify -f "$finger" 2>&1) || rc=$?
+        case "$line" in
+            *"Verify result: verify-no-match"*) echo 'NO MATCH' ;;
+            *"Verify result: verify-match"*)
+                echo 'MATCH'
+                matches=$((matches+1))
+                if [[ $expected == UNREGISTERED* ]]; then
+                    echo 'Unexpected match. Stop using the driver and run ./scripts/driver disable.' >&2
+                    return 2
+                fi ;;
+            *) echo "No conclusive result (exit $rc). Check fprintd-verify interactively." >&2; return 3 ;;
+        esac
+        sleep 1
+    done
+    printf '%s: %d/%d matches\n' "$expected" "$matches" "$attempts"
+}
+echo 'Use the ENROLLED finger first. Lift between scans. / Сначала зарегистрированный палец.'
+verify 'ENROLLED' 5
+read -r -p 'Switch to an UNREGISTERED finger. / Смените палец на незарегистрированный. Enter: ' _
+verify 'UNREGISTERED' 3

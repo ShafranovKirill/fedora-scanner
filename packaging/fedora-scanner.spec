@@ -3,7 +3,7 @@
 # Keep the loader's system libfprint provider unchanged.
 %global __provides_exclude_from ^%{private_dir}/.*$
 Name:           fedora-scanner
-Version:        0.1.0
+Version:        0.2.0
 Release:        1%{?dist}
 Summary:        Private experimental FPC A921 driver for Fedora fprintd
 License:        LGPL-2.1-or-later
@@ -11,6 +11,7 @@ URL:            https://github.com/ShafranovKirill/fedora-scanner
 Source0:        libfprint-35af2e2.tar.gz
 Source1:        probe.py
 Source2:        50-fedora-scanner.conf
+Patch0:         0001-a921-twenty-stages.patch
 ExclusiveArch:  x86_64
 BuildRequires:  gcc gcc-c++ meson ninja-build glib2-devel libgusb-devel
 BuildRequires:  openssl-devel opencv-devel python3 pkgconf-pkg-config
@@ -23,7 +24,7 @@ Build of vasilews/libfprint at %{commit} for USB 10a5:a921.
 The library is private. Installing this package does not enable it for login.
 
 %prep
-%autosetup -n libfprint-35af2e2
+%autosetup -p1 -n libfprint-35af2e2
 
 %build
 %meson -Ddrivers=fpc_a921 -Ddoc=false -Dintrospection=false \
@@ -52,5 +53,8 @@ python3 %{SOURCE1} --self-test
 %{_datadir}/fedora-scanner/
 
 %changelog
+* Sun Dec 20 2026 ShafranovKirill <ShafranovKirill@users.noreply.github.com> - 0.2.0-1
+- Collect twenty accepted samples per enrollment
+
 * Sun Dec 20 2026 ShafranovKirill <ShafranovKirill@users.noreply.github.com> - 0.1.0-1
 - Initial Fedora 45 experimental package for FPC A921

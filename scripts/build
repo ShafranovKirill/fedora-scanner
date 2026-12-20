@@ -12,8 +12,9 @@ if ! git -C "$base/source" cat-file -e "$commit^{commit}" 2>/dev/null; then
 fi
 test "$(git -C "$base/source" rev-parse "$commit^{tree}")" = 3f8955bb8583c92780b15e7bb219f211e47f20c5
 git -C "$base/source" archive --prefix=libfprint-35af2e2/ "$commit" | gzip -n > "$base/SOURCES/libfprint-35af2e2.tar.gz"
-cp packaging/{probe.py,50-fedora-scanner.conf} "$base/SOURCES/"
+cp packaging/{probe.py,50-fedora-scanner.conf,0001-a921-twenty-stages.patch} "$base/SOURCES/"
 rpmbuild -ba --define "_topdir $base" --define "_smp_build_ncpus 4" packaging/fedora-scanner.spec
-cp "$base"/RPMS/x86_64/fedora-scanner-[0-9]*.rpm "$base"/SRPMS/fedora-scanner-*.src.rpm dist/
+nvr=$(rpmspec -q --srpm --qf "%{name}-%{version}-%{release}" packaging/fedora-scanner.spec)
+cp "$base/RPMS/x86_64/$nvr.x86_64.rpm" "$base/SRPMS/$nvr.src.rpm" dist/
 bash tests/package.sh
 (cd dist && sha256sum ./*.rpm > SHA256SUMS)

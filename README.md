@@ -10,7 +10,9 @@ Experimental Fedora 45 x86_64 packaging for the **FPC 10a5:a921** USB fingerprin
 |---|---|---|
 | HONOR BRI-XX, FPC 10a5:a921 | Fedora 45, x86_64, SELinux enforcing, fprintd 1.94.5 | USB detection, private library loading, system fprintd enumeration, enrollment and verification |
 
-Enrollment completed in 10 stages. In the first four attempts the registered finger matched twice. This small test does not establish accuracy. Login-screen behavior and false acceptance rates remain unverified.
+**v0.2.0 collects 20 accepted samples per enrollment.** Re-enroll to replace an older template. Lift your finger completely and vary the position slightly each time. The daemon may report an extra stage for duplicate checking. The patch changes only the sample count. A best-of-more comparison can also increase false matches, so test an unregistered finger.
+
+In v0.1.0 enrollment completed in 10 stages. In the first four attempts the registered finger matched twice. This small test does not establish accuracy. Login-screen behavior and false acceptance rates remain unverified.
 
 Check the USB ID with `lsusb -d 10a5:a921`. Other FPC models are outside the scope of this build. The private library includes only the A921 driver. Other readers may disappear from fprintd while it is active.
 
@@ -34,6 +36,8 @@ The installer uses Fedora and updates for dependencies. The probe enumerates dev
 fprintd-enroll -f right-index-finger
 fprintd-verify -f right-index-finger
 ```
+
+For a guided check run `./scripts/check` with the registered finger five times, then switch to an unregistered finger for three attempts.
 
 Look for `enroll-completed` then `verify-match`. Repeat verification with a different, unregistered finger and expect `verify-no-match`. Stop and disable the trial on any unexpected match. Test again after suspend. Do not rely on fingerprint login based on a single successful scan.
 

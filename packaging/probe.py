@@ -27,6 +27,7 @@ def main():
     create = bind(lib, "fp_context_new", c.c_void_p)
     devices = bind(lib, "fp_context_get_devices", c.POINTER(Array), c.c_void_p)
     driver = bind(lib, "fp_device_get_driver", c.c_char_p, c.c_void_p)
+    stages = bind(lib, "fp_device_get_nr_enroll_stages", c.c_int, c.c_void_p)
     release = bind(lib, "g_object_unref", None, c.c_void_p)
     if args.self_test:
         return 0
@@ -37,7 +38,10 @@ def main():
         found = devices(ctx).contents
         for i in range(found.len):
             if driver(found.pdata[i]) == b"fpc_a921":
-                print("FPC A921 detected by fpc_a921. No fingerprint captured.")
+                count = stages(found.pdata[i])
+                if count != 20:
+                    raise RuntimeError(f"Expected 20 enrollment stages, found {count}.")
+                print(f"FPC A921 detected by fpc_a921. {count} stages. No fingerprint captured.")
                 return 0
         print("FPC A921 not detected. Check lsusb -d 10a5:a921 and USB permissions.", file=sys.stderr)
         return 1
