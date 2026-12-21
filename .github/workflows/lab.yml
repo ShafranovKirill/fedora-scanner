@@ -1,0 +1,37 @@
+name: Scanner Lab
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  client:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-gi gir1.2-adw-1 xvfb xauth dbus-daemon
+          /usr/bin/python3 lab/test_login.py
+          GTK_A11Y=none GSK_RENDERER=cairo dbus-run-session -- xvfb-run -a /usr/bin/python3 lab/test_gui.py
+  service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: |
+          mkdir -p dist/lab
+          docker run --rm -v "$PWD/dist/lab:/out" -v "$PWD/service:/src/service:ro" registry.fedoraproject.org/fedora:45 bash -ec '
+            dnf -y --setopt=install_weak_deps=False install git-core gcc gcc-c++ pkgconf-pkg-config patch meson ninja-build gettext patchelf glib2-devel polkit-devel libfprint-devel json-glib-devel libgusb-devel libgudev-devel opencv-devel openssl-devel pixman-devel systemd-devel tar findutils diffutils
+            mkdir /build && cd /build
+            cp -r /src/service .
+            OUTPUT=/out bash service/build
+          '
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: scanner-lab-fc45
+          path: dist/lab/
+          if-no-files-found: error

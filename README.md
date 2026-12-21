@@ -4,6 +4,8 @@
 
 Experimental Fedora 45 x86_64 packaging for the **FPC 10a5:a921** USB fingerprint reader. It uses [vasilews/libfprint at 35af2e2](https://github.com/vasilews/libfprint/tree/35af2e2e5db1c86e2d6b2a06b36046b5e0ddfcad), a fork of [libfprint](https://gitlab.freedesktop.org/libfprint/libfprint). This project supplies the Fedora RPM, an enumeration probe, service configuration and rollback tools. It is independent of Fedora, HONOR and FPC.
 
+[Fedora Scanner Lab](lab/README.md) provides an optional system service and GTK client for a single Fedora enrollment. See the [service sources](service/) for the incremental patches, private bus tests and trial activation. The 0.2.0 RPM described below remains the fallback.
+
 ## Hardware status
 
 | Device | Environment | Verified |

@@ -1,0 +1,92 @@
+#!/usr/bin/bash
+# Called explicitly by the desktop user via polkit. Fixed destinations only.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin LANG=C
+umask 022
+[[ $EUID == 0 && $# == 1 ]] || exit 2
+source_dir=$(dirname "$(realpath "$0")")
+cd /
+name=85-fedora-scanner-lab.conf
+temp=/run/systemd/system/fprintd.service.d/$name
+perm=/etc/systemd/system/fprintd.service.d/$name
+bin=/usr/libexec/fedora-scanner-lab
+lib=/usr/lib64/fedora-scanner-lab
+daemon=$bin/fedora-scannerd
+driver=$lib/libfprint-2.so.2
+conf() {
+    printf '%s\n' '[Service]' 'ExecStart=' "ExecStart=$daemon" "Environment=LD_LIBRARY_PATH=$lib"
+}
+check_conf() {
+    if [[ -e "$1" || -L "$1" ]]; then
+        [[ -f "$1" && ! -L "$1" ]] && cmp -s "$1" <(conf) || exit 3
+    fi
+}
+check_conf "$temp"
+check_conf "$perm"
+exec 9>/run/fedora-scanner-lab.lock
+flock -w 10 9
+write_conf() {
+    install -d -m 755 "$(dirname "$1")"
+    conf > "$1.new"
+    chmod 644 "$1.new"
+    mv -fT "$1.new" "$1"
+    restorecon "$1"
+}
+revert() {
+    rm -f -- "$temp" "$perm"
+    systemctl daemon-reload
+    systemctl restart fprintd.service
+}
+check_running() {
+    local pid
+    pid=$(systemctl show -p MainPID --value fprintd.service)
+    [[ "$pid" -gt 1 && "$(readlink "/proc/$pid/exe")" == "$daemon" ]]
+    grep -Fq "$driver" "/proc/$pid/maps"
+    busctl --timeout=6 introspect net.reactivated.Fprint /net/reactivated/Fprint/Device/0 net.reactivated.Fprint.Device > /run/fedora-scanner-lab.introspect
+    grep -q LabStatus /run/fedora-scanner-lab.introspect
+    grep -q A921 /run/fedora-scanner-lab.introspect
+    rm -f /run/fedora-scanner-lab.introspect
+}
+case "$1" in
+  trial)
+    [[ ! -e "$perm" && ! -e "$temp" ]]
+    [[ $(rpm -q --qf '%{VERSION}' fprintd) == 1.94.5 ]]
+    authselect check
+    install -d -m755 "$bin" "$lib"
+    install -m755 "$source_dir/fedora-scannerd" "$daemon.new"
+    install -m755 "$source_dir/libfprint-2.so.2" "$driver.new"
+    [[ $(sha256sum "$daemon.new" | cut -d' ' -f1) == @DAEMON@ ]]
+    [[ $(sha256sum "$driver.new" | cut -d' ' -f1) == @DRIVER@ ]]
+    if selinuxenabled; then
+        if ! matchpathcon -n "$daemon" | grep -q ':fprintd_exec_t:'; then
+            semanage fcontext -a -t fprintd_exec_t "$daemon"
+        fi
+    fi
+    mv -fT "$daemon.new" "$daemon"
+    mv -fT "$driver.new" "$driver"
+    restorecon -RF "$bin" "$lib"
+    trap 'revert' ERR
+    write_conf "$temp"
+    systemctl daemon-reload
+    systemctl restart fprintd.service
+    check_running
+    echo "Scanner Lab active"
+    trap - ERR
+    ;;
+  enable)
+    [[ -f "$temp" && ! -e "$perm" ]]
+    systemctl start fprintd.service
+    check_running
+    echo "Scanner Lab active"
+    trap 'revert' ERR
+    write_conf "$perm"
+    rm -f -- "$temp"
+    systemctl daemon-reload
+    trap - ERR
+    ;;
+  rollback)
+    [[ -f "$temp" || -f "$perm" ]]
+    revert
+    ;;
+  *) exit 2 ;;
+esac

@@ -1,0 +1,192 @@
+--- a/src/device.c
++++ b/src/device.c
+@@ -32,6 +32,7 @@
+ #include "fprintd-dbus.h"
+ #include "fprintd.h"
+ #include "storage.h"
++#include "file_storage.h"
+ 
+ #define VERIFY_STOP_DEVICE_WAIT 1 /* Seconds to wait for the device to complete */
+ 
+@@ -713,7 +714,12 @@
+     {
+       required_perms |= FPRINT_DEVICE_PERMISSION_ENROLL;
+     }
+-  else if (g_str_equal (method_name, "ListEnrolledFingers"))
++  else if (g_str_equal (method_name, "LabPause") ||
++           g_str_equal (method_name, "LabResume") ||
++           g_str_equal (method_name, "LabReset"))
++    required_perms |= FPRINT_DEVICE_PERMISSION_ENROLL;
++  else if (g_str_equal (method_name, "ListEnrolledFingers") ||
++           g_str_equal (method_name, "LabStatus"))
+     {
+       required_perms |= FPRINT_DEVICE_PERMISSION_VERIFY;
+     }
+@@ -753,8 +759,11 @@
+     return STATE_UNCLAIMED;
+   else if (g_str_equal (method_name, "DeleteEnrolledFingers"))
+     return STATE_AUTO_CLAIM;
+-  else if (g_str_equal (method_name, "ListEnrolledFingers"))
++  else if (g_str_equal (method_name, "LabStatus") ||
++           g_str_equal (method_name, "ListEnrolledFingers"))
+     return STATE_ANYTIME;
++  else if (g_str_has_prefix (method_name, "Lab"))
++    return STATE_UNCLAIMED;
+ 
+   return STATE_CLAIMED;
+ }
+@@ -1552,6 +1561,8 @@
+   cancelled = g_cancellable_is_cancelled (priv->current_cancellable);
+   matched = match != NULL && cancelled == FALSE;
+ 
++  if (matched && match == priv->verify_data && priv->current_action == ACTION_VERIFY)
++    lab_commit (match);
+   report_verify_status (rdev, matched, error);
+ }
+ 
+@@ -1747,6 +1758,7 @@
+ 
+       priv->current_action = ACTION_VERIFY;
+       priv->current_cancellable = g_cancellable_new ();
++      lab_prepare (print);
+       priv->verify_data = g_object_ref (print);
+       fp_device_verify (priv->dev, print, priv->current_cancellable,
+                         match_cb, rdev, NULL,
+@@ -2298,6 +2310,26 @@
+ }
+ 
+ static gboolean
++lab_request (FprintDBusDevice *dbus_dev, GDBusMethodInvocation *request, const char *username)
++{
++  FprintDevice *dev = FPRINT_DEVICE (dbus_dev);
++  const char *user = g_object_get_qdata (G_OBJECT (request), quark_auth_user);
++  g_autoptr(GError) error = NULL;
++  if (!user || !_fprint_device_check_claimed (dev, request, &error))
++    {
++      g_dbus_method_invocation_return_error_literal (request, FPRINT_ERROR,
++            FPRINT_ERROR_PERMISSION_DENIED, "No user or reader busy");
++      return TRUE;
++    }
++  g_autoptr(GPtrArray) prints = load_user_prints (dev, user);
++  if (prints->len != 1 || !lab_manage (g_ptr_array_index (prints, 0),
++                  g_dbus_method_invocation_get_method_name (request), request))
++    g_dbus_method_invocation_return_error_literal (request, FPRINT_ERROR,
++          FPRINT_ERROR_INTERNAL, "One supported enrollment and a healthy cache are required");
++  return TRUE;
++}
++
++static gboolean
+ fprint_device_list_enrolled_fingers (FprintDBusDevice      *dbus_dev,
+                                      GDBusMethodInvocation *invocation,
+                                      const char            *username)
+@@ -2734,7 +2766,8 @@
+     needs_user_auth = TRUE;
+   else if (g_str_equal (method_name, "DeleteEnrolledFingers"))
+     needs_user_auth = TRUE;
+-  else if (g_str_equal (method_name, "ListEnrolledFingers"))
++  else if (g_str_has_prefix (method_name, "Lab") ||
++           g_str_equal (method_name, "ListEnrolledFingers"))
+     needs_user_auth = TRUE;
+ 
+   /* This is just a quick check in order to avoid authentication if
+@@ -2767,6 +2800,10 @@
+ static void
+ fprint_device_dbus_skeleton_iface_init (FprintDBusDeviceIface *iface)
+ {
++  iface->handle_lab_status = lab_request;
++  iface->handle_lab_pause = lab_request;
++  iface->handle_lab_resume = lab_request;
++  iface->handle_lab_reset = lab_request;
+   iface->handle_claim = fprint_device_claim;
+   iface->handle_delete_enrolled_finger = fprint_device_delete_enrolled_finger;
+   iface->handle_delete_enrolled_fingers = fprint_device_delete_enrolled_fingers;
+--- a/src/file_storage.c
++++ b/src/file_storage.c
+@@ -123,6 +123,8 @@
+   return g_build_filename (get_storage_path (), username, NULL);
+ }
+ 
++#include "lab-state.inc"
++
+ int
+ file_storage_print_data_save (FpPrint *print)
+ {
+@@ -155,7 +157,7 @@
+       return r;
+     }
+ 
+-  g_file_set_contents (path, buf, len, &err);
++  g_file_set_contents_full (path, buf, len, G_FILE_SET_CONTENTS_CONSISTENT | G_FILE_SET_CONTENTS_DURABLE, 0600, &err);
+   if (err)
+     {
+       g_debug ("file_storage_print_data_save(): could not save '%s': %s",
+@@ -164,6 +166,8 @@
+       return err->code;
+     }
+ 
++  g_autofree char *aux = g_strconcat (path, ".lab", NULL);
++  g_unlink (aux);
+   g_debug ("file_storage_print_data_save(): print saved to %s", path);
+ 
+   return 0;
+@@ -251,6 +255,9 @@
+     return 0;
+ 
+   r = g_unlink (path);
++  g_autofree char *aux = g_strconcat (path, ".lab", NULL);
++  if (!r && g_unlink (aux) && errno != ENOENT)
++    g_warning ("Could not delete learning cache");
+   g_debug ("file_storage_print_data_delete(): unlink(\"%s\") %s",
+            path, g_strerror (r));
+ 
+--- a/src/file_storage.h
++++ b/src/file_storage.h
+@@ -38,3 +38,7 @@
+ GSList *file_storage_discover_prints (FpDevice   *dev,
+                                       const char *username);
+ GSList *file_storage_discover_users (void);
++
++void lab_prepare (FpPrint *print);
++void lab_commit (FpPrint *print);
++gboolean lab_manage (FpPrint *print, const char *action, GDBusMethodInvocation *request);
+--- a/src/net.reactivated.Fprint.Device.xml
++++ b/src/net.reactivated.Fprint.Device.xml
+@@ -652,6 +652,38 @@
+ 			</doc:doc>
+ 		</property>
+ 
++	<method name="LabStatus">
++			<arg type="s" direction="in" name="username"/>
++			<arg type="b" direction="out" name="enabled"/>
++			<arg type="u" direction="out" name="views"/>
++			<arg type="u" direction="out" name="matches"/>
++			<arg type="u" direction="out" name="updates"/>
++			<arg type="t" direction="out" name="last"/>
++		</method>
++		<method name="LabPause">
++			<arg type="s" direction="in" name="username"/>
++			<arg type="b" direction="out" name="enabled"/>
++			<arg type="u" direction="out" name="views"/>
++			<arg type="u" direction="out" name="matches"/>
++			<arg type="u" direction="out" name="updates"/>
++			<arg type="t" direction="out" name="last"/>
++		</method>
++		<method name="LabResume">
++			<arg type="s" direction="in" name="username"/>
++			<arg type="b" direction="out" name="enabled"/>
++			<arg type="u" direction="out" name="views"/>
++			<arg type="u" direction="out" name="matches"/>
++			<arg type="u" direction="out" name="updates"/>
++			<arg type="t" direction="out" name="last"/>
++		</method>
++		<method name="LabReset">
++			<arg type="s" direction="in" name="username"/>
++			<arg type="b" direction="out" name="enabled"/>
++			<arg type="u" direction="out" name="views"/>
++			<arg type="u" direction="out" name="matches"/>
++			<arg type="u" direction="out" name="updates"/>
++			<arg type="t" direction="out" name="last"/>
++		</method>
+ 	</interface>
+ </node>
+ 

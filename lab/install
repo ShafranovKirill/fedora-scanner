@@ -1,0 +1,27 @@
+#!/usr/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+app="$HOME/.local/share/fedora-scanner-lab/app"
+desktop="$HOME/.local/share/applications/io.github.fedora_scanner.Lab.desktop"
+test -f .build/system/fedora-scannerd
+mkdir -p "$app/lab" "$(dirname "$desktop")"
+install -m 600 lab/{gui,login}.py "$app/lab/"
+install -m 700 lab/start "$app/lab/"
+install -m 600 .build/system/{fedora-scannerd,libfprint-2.so.2} "$app/lab/"
+cat > "$desktop" <<END
+[Desktop Entry]
+Type=Application
+Name=Fedora Scanner
+Comment=Вход по отпечатку пальца
+Exec="$app/lab/start"
+Icon=auth-fingerprint-symbolic
+Categories=Utility;GTK;
+Keywords=fingerprint;FPC;сканер;отпечаток;
+Terminal=false
+END
+desktop-file-validate "$desktop"
+daemon=$(sha256sum .build/system/fedora-scannerd | cut -d" " -f1)
+driver=$(sha256sum .build/system/libfprint-2.so.2 | cut -d" " -f1)
+sed -e "s/@DAEMON@/$daemon/" -e "s/@DRIVER@/$driver/" service/activate > "$app/lab/activate"
+chmod 700 "$app/lab/activate"

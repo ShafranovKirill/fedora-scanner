@@ -1,0 +1,51 @@
+#!/usr/bin/bash
+# Fedora 45. Build without privileges. The distro PAM module stays installed.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+project=$PWD
+mkdir -p .build
+target=${OUTPUT:-"$project/.build/system"}
+mkdir -p "$target"
+scratch=$(mktemp -d "$project/.build/svc.XXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+source_tree() {
+    local src=$1 url=$2 commit=$3 tree=$4 dest=$5
+    mkdir -p "$dest"
+    if [[ ! -d "$src/.git" ]]; then git init -q "$src"; fi
+    if ! git -C "$src" cat-file -e "$commit^{commit}" 2>/dev/null; then
+        git -C "$src" fetch --no-tags --depth=1 "$url" "$commit"
+    fi
+    [[ $(git -C "$src" rev-parse "$commit^{tree}") == "$tree" ]]
+    git -C "$src" archive "$commit" | tar -xf - -C "$dest"
+}
+source_tree "${FPRINT_SRC:-.build/source}" https://github.com/vasilews/libfprint.git \
+    35af2e2e5db1c86e2d6b2a06b36046b5e0ddfcad 3f8955bb8583c92780b15e7bb219f211e47f20c5 "$scratch/driver"
+source_tree "${FPRINTD_SRC:-.build/fprintd}" https://gitlab.freedesktop.org/libfprint/fprintd.git \
+    b54a007ccf58ac0ae074c7151b223f35cbd17306 ff82f8c3c2ab936ddafec9e88e650c04cd6f4f1d "$scratch/daemon"
+patch --fuzz=0 -p1 -d "$scratch/driver" < service/driver.patch
+patch --fuzz=0 -p1 -d "$scratch/daemon" < service/daemon.patch
+cp service/lab-match.inc "$scratch/driver/libfprint/drivers/"
+cp service/lab-state.inc "$scratch/daemon/src/"
+meson setup "$scratch/driver/build" "$scratch/driver" --buildtype=release -Ddrivers=fpc_a921 \
+    -Ddoc=false -Dintrospection=false -Dinstalled-tests=false -Dudev_rules=disabled \
+    -Dudev_hwdb=disabled -Dgtk-examples=false
+ninja -C "$scratch/driver/build" -j4 libfprint/libfprint-2.so.2.0.0
+meson setup "$scratch/daemon/build" "$scratch/daemon" --prefix=/usr --buildtype=release \
+    -Dpam=false -Dman=false -Dgtk_doc=false
+ninja -C "$scratch/daemon/build" -j4 src/fprintd
+cp "$scratch/driver/build/libfprint/libfprint-2.so.2.0.0" "$scratch/libfprint-2.so.2"
+cp "$scratch/daemon/build/src/fprintd" "$scratch/fedora-scannerd"
+for f in fedora-scannerd libfprint-2.so.2; do
+    patchelf --remove-rpath "$scratch/$f"
+    test -z "$(patchelf --print-rpath "$scratch/$f")"
+done
+LD_LIBRARY_PATH="$scratch" ldd -r "$scratch/fedora-scannerd" > "$scratch/links" 2>&1
+grep -F "$scratch/libfprint-2.so.2" "$scratch/links"
+if grep -E "not found|undefined symbol" "$scratch/links"; then exit 1; fi
+gcc service/test-model.c $(pkg-config --cflags --libs gobject-2.0) -o "$scratch/test-model"
+"$scratch/test-model"
+gcc -I"$scratch/daemon/src" service/test-state.c $(pkg-config --cflags --libs libfprint-2) -o "$scratch/test-state"
+if [[ ${HARDWARE_TEST:-0} == 1 ]]; then
+    LD_LIBRARY_PATH="$scratch" "$scratch/test-state"
+fi
+install -m755 "$scratch"/{libfprint-2.so.2,fedora-scannerd} "$target/"

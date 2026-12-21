@@ -1,0 +1,4 @@
+#!/usr/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+exec dbus-run-session -- env LD_LIBRARY_PATH="$PWD/.build/system" timeout 20 python3 service/test-bus.py --private "$PWD/.build/system/fedora-scannerd"

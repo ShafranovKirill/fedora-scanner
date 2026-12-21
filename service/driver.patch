@@ -1,0 +1,40 @@
+--- a/libfprint/drivers/fpc_a921.c
++++ b/libfprint/drivers/fpc_a921.c
+@@ -1573,6 +1573,8 @@
+   fpc_ssm_run_state(self);
+ }
+ 
++#include "lab-match.inc"
++
+ static gboolean
+ fpc_match_print(FpiDeviceFpcA921 *self, FpPrint *print,
+                 FpiCustomFeatures *features, gint *best_score_out)
+@@ -1586,6 +1588,12 @@
+ 
+   if (g_variant_is_of_type(data, G_VARIANT_TYPE("aay")))
+   {
++    GVariant *views = g_object_get_data (G_OBJECT (print), "lab-views");
++    if (views && self->current_op == FPC_OP_VERIFY)
++    {
++      *best_score_out = lab_match (print, data, views, features, self->score_threshold);
++      return TRUE;
++    }
+     GVariantIter iter;
+     GVariant *child;
+     g_variant_iter_init(&iter, data);
+@@ -1819,6 +1827,15 @@
+         }
+ 
+         fpi_custom_features_free(features);
++        if (g_object_get_data (G_OBJECT (enrolled), "lab-retry"))
++        {
++          fpi_device_verify_report (device, FPI_MATCH_ERROR, NULL,
++              g_error_new_literal (FP_DEVICE_RETRY, FP_DEVICE_RETRY_CENTER_FINGER,
++                                   "Lift and center the finger"));
++          fpc_operation_done (self);
++          fpi_device_verify_complete (device, NULL);
++          return;
++        }
+         fpc_dbg(self, "Verify best score: %d (threshold: %d)",
+                 score, self->score_threshold);
+ 
