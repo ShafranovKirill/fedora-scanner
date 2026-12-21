@@ -48,6 +48,52 @@ check_running() {
     rm -f /run/fedora-scanner-lab.introspect
 }
 case "$1" in
+  upgrade|restore)
+    [[ -f "$perm" && ! -e "$temp" && -f "$daemon" && -f "$driver" ]]
+    [[ $(rpm -q --qf '%{VERSION}' fprintd) == 1.94.5 ]]
+    authselect check
+    if [[ $1 == upgrade ]]; then
+        install -m755 "$source_dir/fedora-scannerd" "$daemon.new"
+        install -m755 "$source_dir/libfprint-2.so.2" "$driver.new"
+        [[ $(sha256sum "$daemon.new" | cut -d' ' -f1) == @DAEMON@ ]]
+        [[ $(sha256sum "$driver.new" | cut -d' ' -f1) == @DRIVER@ ]]
+    else
+        install -m755 "$daemon.previous" "$daemon.new"
+        install -m755 "$driver.previous" "$driver.new"
+    fi
+    if cmp -s "$daemon" "$daemon.new" && cmp -s "$driver" "$driver.new"; then
+        rm -f "$daemon.new" "$driver.new"
+        echo "Already installed"
+        exit 0
+    fi
+    cp -aT "$daemon" "$daemon.previous.tmp"
+    cp -aT "$driver" "$driver.previous.tmp"
+    mv -fT "$daemon.previous.tmp" "$daemon.previous"
+    mv -fT "$driver.previous.tmp" "$driver.previous"
+    undo_upgrade() {
+        trap - ERR
+        cp -aT "$daemon.previous" "$daemon.undo"
+        cp -aT "$driver.previous" "$driver.undo"
+        mv -fT "$daemon.undo" "$daemon"
+        mv -fT "$driver.undo" "$driver"
+        systemctl restart fprintd.service
+        echo "Restored previous Scanner Lab" >&2
+        exit 1
+    }
+    set -E
+    trap undo_upgrade ERR
+    mv -fT "$daemon.new" "$daemon"
+    mv -fT "$driver.new" "$driver"
+    restorecon "$daemon" "$driver"
+    systemctl restart fprintd.service
+    check_running
+    if [[ $1 == upgrade ]]; then
+        busctl --timeout=6 get-property net.reactivated.Fprint /net/reactivated/Fprint/Device/0 \
+            net.reactivated.Fprint.Device num-enroll-stages | grep -qx 'i 31'
+    fi
+    trap - ERR
+    echo "Scanner Lab active"
+    ;;
   trial)
     [[ ! -e "$perm" && ! -e "$temp" ]]
     [[ $(rpm -q --qf '%{VERSION}' fprintd) == 1.94.5 ]]

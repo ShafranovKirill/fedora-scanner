@@ -78,6 +78,31 @@ class SimpleWindow(unittest.TestCase):
             s.learn.set_active(False)
             request.assert_called_once_with("pause")
 
+    def test_calibration_suggestion(self):
+        w = self.window
+        for enabled, count, visible in [(True,3,True), (False,3,False), (True,30,False)]:
+            w.apply(w.query, None, 0, True, "Вход включён", 1, (enabled,count,1,1,0), 30)
+            self.assertEqual(w.suggestion.get_visible(), visible)
+            self.assertEqual(w.settings.calibrate.get_sensitive(), enabled)
+        with patch.object(w, "request") as request:
+            w.settings.calibrate.emit("clicked")
+            request.assert_called_with("calibrate")
+            w.settings.test.emit("clicked")
+            request.assert_called_with("test")
+
+    def test_session_reset(self):
+        w = self.window
+        w.present()
+        w.command = "test"
+        w.open_series("test")
+        for event in ("hit","miss","retry","hit"):
+            w.hint(event)
+        self.assertIn("2 из 3", w.counter.get_label())
+        w.reset_series()
+        self.assertEqual(w.counter.get_label(), "0 из 0")
+        dialog, w.progress = w.progress, None
+        dialog.force_close()
+
     def test_recovery_page(self):
         w = self.window
         w.apply(w.query, None, 0, True, "Вход включён", 2, "recovery")

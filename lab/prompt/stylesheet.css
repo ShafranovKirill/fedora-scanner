@@ -1,0 +1,17 @@
+.scanner-prompt-icon {
+    color: -st-accent-color;
+    background-color: st-transparentize(-st-accent-color, 0.87);
+    border-radius: 48px;
+    padding: 18px;
+    margin-bottom: 6px;
+}
+.scanner-prompt-icon.scanner-miss { color: #e66100; }
+.scanner-compact .modal-dialog { width: 23em; }
+.scanner-compact .modal-dialog-content-box { spacing: 10px; }
+.scanner-compact .message-dialog-description { font-size: 0.92em; }
+.scanner-compact .prompt-dialog-info-label {
+    background-color: transparent;
+    font-weight: bold;
+    font-size: 1.18em;
+    padding: 4px;
+}

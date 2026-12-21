@@ -7,6 +7,30 @@ import login
 
 
 class Replacement(unittest.TestCase):
+    def run_series(self, calibrate, scans, snapshots=()):
+        with patch.object(login, "fingers", return_value={"right-thumb"}), \
+                patch.object(login, "device_property", return_value=31), \
+                patch.object(login, "scan", side_effect=scans) as scan, \
+                patch.object(login, "call", side_effect=snapshots), \
+                patch.object(login, "emit") as output:
+            result = login.series("reader", calibrate)
+            return result, [c.args[0] for c in output.call_args_list], scan.call_count
+
+    def test_calibration_persisted_progress(self):
+        scans = ["verify-no-match", "verify-match", "verify-match"]
+        snapshots = [(True,29,60,29,1), (True,29,61,29,1), (True,30,62,30,2)]
+        self.assertEqual(self.run_series(True, scans, snapshots),
+                         ("calibrated", ["progress 29 30","miss","similar","progress 30 30"], 3))
+        self.assertEqual(login.capacity(11), 3)
+
+    def test_paused_calibration(self):
+        self.assertEqual(self.run_series(True, [], [(False,3,7,3,1)]), ("learning-off", [], 0))
+
+    def test_debug_series(self):
+        self.assertEqual(self.run_series(False, ["verify-match", "verify-no-match", "cancelled"]),
+                         ("stopped", ["hit", "miss"], 3))
+        self.assertEqual(self.run_series(False, ["verify-disconnected"]), ("system-error", [], 1))
+
     def setUp(self):
         state = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.object(login, "STATE", Path(state)))

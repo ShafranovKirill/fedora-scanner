@@ -1,0 +1,21 @@
+#!/usr/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+[[ $EUID != 0 && $(gnome-shell --version) == "GNOME Shell 51."* ]]
+uuid=scanner-prompt@fedora-scanner.local
+dir="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$uuid"
+install -d -m700 "$dir"
+install -m600 prompt/{metadata.json,extension.js,stylesheet.css} "$dir/"
+/usr/bin/python3 -Es - "$uuid" <<'PY'
+import sys
+from gi.repository import Gio
+shell = Gio.Settings.new("org.gnome.shell")
+uuid = sys.argv[1]
+for key, include in (("disabled-extensions", False), ("enabled-extensions", True)):
+    items = shell.get_strv(key)
+    if (uuid in items) != include:
+        if not shell.set_strv(key, items + [uuid] if include else [x for x in items if x != uuid]):
+            raise SystemExit("Cannot update GNOME extension settings")
+Gio.Settings.sync()
+PY
+echo "Sign out and back in to load the extension."

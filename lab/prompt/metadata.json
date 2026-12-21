@@ -1,0 +1,7 @@
+{
+  "uuid": "scanner-prompt@fedora-scanner.local",
+  "name": "Fedora Scanner · Compact prompt",
+  "description": "Compact fingerprint prompts in the built-in GNOME authorization dialog.",
+  "shell-version": ["51"],
+  "version": 1
+}

@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import os
+import select
 import tempfile
 import time
 import subprocess
@@ -9,6 +10,7 @@ import sys
 from gi.repository import Gio, GLib
 
 SERVICE = "net.reactivated.Fprint"
+TARGET = 30
 ROOT = "/net/reactivated/Fprint"
 STATE = Path(GLib.get_user_state_dir()) / "fedora-scanner"
 SLOTS = [f"{hand}-{finger}" for hand in ("right","left")
@@ -145,6 +147,48 @@ def status():
     return enabled(), count, device_property(dev, "num-enroll-stages"), model
 
 
+def capacity(stages):
+    # A921 reports one extra stage for duplicate detection. Legacy Lab has 10+1.
+    return TARGET if stages == TARGET + 1 else 3
+
+
+def series(dev, calibrate):
+    slots = fingers(dev)
+    if len(slots) != 1:
+        return "changed"
+    slot = next(iter(slots))
+    if calibrate:
+        limit = capacity(device_property(dev, "num-enroll-stages"))
+        active, samples, _, updates, _ = call(dev, "LabStatus", "")
+        if not active:
+            return "learning-off"
+        emit(f"progress {samples} {limit}")
+    while True:
+        result = scan(dev, "Verify", slot)
+        if result == "cancelled":
+            return "stopped"
+        if result not in ("verify-match", "verify-no-match"):
+            return "system-error"
+        if result == "verify-no-match":
+            emit("miss")
+        elif not calibrate:
+            emit("hit")
+        else:
+            active, count, _, revision, _ = call(dev, "LabStatus", "")
+            if not active:
+                return "learning-off"
+            if revision != updates:
+                emit(f"progress {count} {limit}")
+                if count >= limit:
+                    return "calibrated"
+            else:
+                emit("similar")
+            updates = revision
+        # Give the user time to lift the finger. Closing stdin stops between scans.
+        if "--interactive" in sys.argv and select.select([0], [], [], 0.65)[0]:
+            return "stopped"
+
+
 def emit(event):
     print(event, flush=True)
 
@@ -264,6 +308,8 @@ if __name__ == "__main__":
                 result = delete_one(reader)
             elif sys.argv[1] == "check":
                 result = check(reader)
+            elif sys.argv[1] in ("calibrate", "test"):
+                result = series(reader, sys.argv[1] == "calibrate")
             else:
                 raise ValueError()
         finally:

@@ -1,5 +1,8 @@
 --- a/libfprint/drivers/fpc_a921.c
 +++ b/libfprint/drivers/fpc_a921.c
+@@ -93 +93 @@
+-#define ENROLL_STAGES            10
++#define ENROLL_STAGES            30
 @@ -1573,6 +1573,8 @@
    fpc_ssm_run_state(self);
  }

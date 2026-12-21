@@ -5,6 +5,7 @@ int main(void)
   GPtrArray *devs = fp_context_get_devices(ctx);
   g_assert_cmpuint(devs->len,==,1);
   FpDevice *dev = g_ptr_array_index(devs,0);
+  g_assert_cmpint(fp_device_get_nr_enroll_stages(dev),==,30);
   g_autoptr(FpPrint) profile = fp_print_new(dev);
   fp_print_set_username(profile,"tester");
   fp_print_set_finger(profile,FP_FINGER_RIGHT_THUMB);
@@ -17,7 +18,7 @@ int main(void)
   g_assert_nonnull(dir);
   g_setenv("STATE_DIRECTORY",dir,TRUE);
   g_assert_cmpint(file_storage_print_data_save(profile),==,0);
-  for(guint8 i=1;i<=5;i++)
+  for(guint8 i=1;i<=32;i++)
     {
       g_autoptr(FpPrint) fp=NULL;
       g_assert_cmpint(file_storage_print_data_load(dev,FP_FINGER_RIGHT_THUMB,"tester",&fp),==,0);
@@ -28,10 +29,10 @@ int main(void)
     }
   LabState *s=lab_read(profile);
   g_assert_true(s->valid);
-  g_assert_cmpuint(s->successes,==,5);
+  g_assert_cmpuint(s->successes,==,32);
   g_assert_cmpuint(s->preferred,==,4);
-  g_assert_cmpuint(g_variant_n_children(s->views),==,3);
-  for(int i=0;i<3;i++){
+  g_assert_cmpuint(g_variant_n_children(s->views),==,30);
+  for(int i=0;i<30;i++){
     g_autoptr(GVariant) child=g_variant_get_child_value(s->views,i);
     g_assert_cmpint(*(guint8*)g_variant_get_data(child),==,i+3);
   }

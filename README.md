@@ -1,10 +1,10 @@
 # Fedora Scanner · FPC A921
 
-[Русская инструкция](README.ru.md) · [RPM downloads](https://github.com/ShafranovKirill/fedora-scanner/releases) · [Builds](https://github.com/ShafranovKirill/fedora-scanner/actions)
+[Русская инструкция](README.ru.md) · [Downloads](https://github.com/ShafranovKirill/fedora-scanner/releases) · [Builds](https://github.com/ShafranovKirill/fedora-scanner/actions)
 
 Experimental Fedora 45 x86_64 packaging for the **FPC 10a5:a921** USB fingerprint reader. It uses [vasilews/libfprint at 35af2e2](https://github.com/vasilews/libfprint/tree/35af2e2e5db1c86e2d6b2a06b36046b5e0ddfcad), a fork of [libfprint](https://gitlab.freedesktop.org/libfprint/libfprint). This project supplies the Fedora RPM, an enumeration probe, service configuration and rollback tools. It is independent of Fedora, HONOR and FPC.
 
-[Fedora Scanner Lab](lab/README.md) provides an optional system service and GTK client for a single Fedora enrollment. See the [service sources](service/) for the incremental patches, private bus tests and trial activation. The 0.2.0 RPM described below remains the fallback.
+[Fedora Scanner Lab](lab/README.md) provides an optional system service and GTK client for a single Fedora enrollment. Version 0.4.0 adds guided calibration, a resettable test counter and an optional GNOME Shell 51 extension. New enrollments use 30 samples. Existing enrollments are preserved. See the [service sources](service/) for the incremental patches, private bus tests and trial activation. The 0.2.0 RPM described below remains the fallback.
 
 ## Hardware status
 

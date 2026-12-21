@@ -47,6 +47,8 @@ with tempfile.TemporaryDirectory() as state:
             time.sleep(.05)
         obj=bus.get_object("net.reactivated.Fprint","/net/reactivated/Fprint/Device/0")
         api=dbus.Interface(obj,"net.reactivated.Fprint.Device")
+        props=dbus.Interface(obj,"org.freedesktop.DBus.Properties")
+        assert props.Get("net.reactivated.Fprint.Device", "num-enroll-stages")==31
         assert list(api.ListEnrolledFingers(""))==["left-index-finger"]
         assert tuple(api.LabStatus(""))==(True,0,0,0,0)
         for method,arg in ((api.LabPause,""),(api.LabReset,""),(api.LabStatus,"root")):

@@ -21,11 +21,11 @@ static GVariant *gallery (guint8 start, guint8 n)
 int main (void)
 {
   g_autoptr(GObject) p = g_object_new (G_TYPE_OBJECT,NULL);
-  g_autoptr(GVariant) base=gallery(0,20);
-  g_autoptr(GVariant) views=gallery(20,3);
+  g_autoptr(GVariant) base=gallery(0,30);
+  g_autoptr(GVariant) views=gallery(30,30);
   guint8 finger=99;
 #define SCAN() lab_match(p,base,views,&finger,10)
-  scores[20]=55;
+  scores[59]=55;
   g_assert_cmpint(SCAN(),==,0);
   scores[0]=9;
   g_assert_cmpint(SCAN(),==,9);
@@ -34,13 +34,13 @@ int main (void)
   g_assert_null(g_object_get_data(p,"lab-retry"));
   g_assert_null(g_object_get_data(p,"lab-candidate"));
   scores[0]=16;
-  scores[20]=0;
+  scores[59]=0;
   g_assert_cmpint(SCAN(),==,16);
   g_assert_null(g_object_get_data(p,"lab-candidate"));
   scores[1]=11;
   g_assert_cmpint(SCAN(),==,16);
   g_assert_nonnull(g_object_get_data(p,"lab-candidate"));
-  scores[21]=31;
+  scores[31]=31;
   g_assert_cmpint(SCAN(),==,16);
   g_assert_null(g_object_get_data(p,"lab-candidate"));
   scores[19]=32;
@@ -52,9 +52,9 @@ int main (void)
   g_random_set_seed(82);
   for(int round=0; round<10000; round++) {
     int wanted=0;
-    for(int i=0;i<23;i++){
-      scores[i]=g_random_int_range(0, i<20 ? (round%2 ? 10 : 41): 90);
-      if(i<20 && scores[i]>=10) wanted=1;
+    for(int i=0;i<60;i++){
+      scores[i]=g_random_int_range(0, i<30 ? (round%2 ? 10 : 41): 90);
+      if(i<30 && scores[i]>=10) wanted=1;
     }
     g_assert_cmpint(SCAN()>=10,==,wanted);
   }

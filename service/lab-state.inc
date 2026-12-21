@@ -1,6 +1,8 @@
 /* Included in file_storage.c. Only fprintd owns the enrollment and its cache. */
 #define LAB_TYPE G_VARIANT_TYPE("(sbtuuuaay)")
-#define LAB_MAX_BYTES (9 * 1024 * 1024)
+#define LAB_VIEW_LIMIT 30
+#define LAB_VIEW_BYTES 2700024u
+#define LAB_MAX_BYTES (LAB_VIEW_LIMIT * LAB_VIEW_BYTES + 4096u)
 typedef struct {
   char *path, *key;
   gboolean enabled, valid;
@@ -54,8 +56,14 @@ static LabState *lab_read (FpPrint *print)
   g_autoptr(GVariant) views = NULL;
   g_variant_get (saved, "(&sbtuuu@aay)", &key, &s->enabled, &s->last,
                  &s->successes, &s->updates, &s->preferred, &views);
-  if (!g_str_equal (key, s->key) || g_variant_n_children (views) > 3 ||
+  if (!g_str_equal (key, s->key) || g_variant_n_children (views) > LAB_VIEW_LIMIT ||
       s->preferred >= g_variant_n_children (base)) return s;
+  for (gsize i = 0; i < g_variant_n_children (views); i++)
+    {
+      g_autoptr(GVariant) child = g_variant_get_child_value (views, i);
+      if (!g_variant_get_size (child) || g_variant_get_size (child) > LAB_VIEW_BYTES)
+        return s;
+    }
   g_variant_unref (s->views);
   s->views = g_steal_pointer (&views);
   s->valid = TRUE;
@@ -88,12 +96,12 @@ void lab_commit (FpPrint *print)
   s->preferred = rank - 1;
   s->successes++;
   GBytes *candidate = g_object_get_data (G_OBJECT (print), "lab-candidate");
-  if (candidate && g_bytes_get_size (candidate) <= 2700024)
+  if (candidate && g_bytes_get_size (candidate) && g_bytes_get_size (candidate) <= LAB_VIEW_BYTES)
     {
       GVariantBuilder b;
       g_variant_builder_init (&b, G_VARIANT_TYPE ("aay"));
       gsize count = g_variant_n_children (s->views);
-      for (gsize i = count == 3 ? 1 : 0; i < count; i++)
+      for (gsize i = count == LAB_VIEW_LIMIT ? 1 : 0; i < count; i++)
         {
           g_autoptr(GVariant) child = g_variant_get_child_value (s->views, i);
           g_variant_builder_add_value (&b, child);
